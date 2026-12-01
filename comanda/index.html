@@ -919,8 +919,9 @@ function contaHTML(m){
     <div class="fld" style="margin:0"><span>Forma de pagamento</span><div class="seg" id="forma">${["Pix","Cartão","Dinheiro"].map(v=>`<button type="button" data-forma="${v}" aria-pressed="${p.forma===v}">${v}</button>`).join("")}</div></div>
     ${p.forma==="Dinheiro"?`<div class="fld" style="margin:0"><span>Valor recebido</span><input type="text" inputmode="decimal" id="recebido" value="${esc(p.recebido)}" placeholder="Ex.: 100,00" autocomplete="off"><span class="note" id="troco">${rec?(rec>=T.tot?"Troco: "+brl(rec-T.tot):"Faltam "+brl(T.tot-rec)):"Digite quanto o cliente entregou para ver o troco."}</span></div>`:""}
   </div>
-  <button class="btn ghost wide" type="button" data-printconta style="margin-top:12px">Imprimir conta</button>
-  ${p.confirm?`<div class="confirm"><b>Fechar a Mesa ${m} em ${p.forma} · ${brl(T.tot)}?</b><span class="note">A mesa fica livre e a venda entra no caixa do dia.</span><div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px"><button class="btn ghost" type="button" data-fechar="nao">Cancelar</button><button class="btn ok" type="button" data-fechar="sim" id="fecharSim">Confirmar</button></div></div>`
+  <button class="btn wide" type="button" data-editped="${m}" style="margin-top:12px;min-height:50px">✎ Editar pedido</button>
+  <button class="btn ghost wide" type="button" data-printconta style="margin-top:8px">Imprimir conta</button>
+  ${p.confirm?`<div class="confirm"><b>Fechar a Mesa ${m} em ${p.forma} · ${brl(T.tot)}?</b><span class="note">A mesa fica livre e a venda entra no caixa do dia.</span><button class="btn wide" type="button" data-editped="${m}" style="min-height:46px">✎ Editar pedido</button><div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px"><button class="btn ghost" type="button" data-fechar="nao">Cancelar</button><button class="btn ok" type="button" data-fechar="sim" id="fecharSim">Confirmar</button></div></div>`
   :`<button class="btn pri wide" type="button" data-fechar="pedir" style="margin-top:12px;min-height:56px;font-size:18px">${its.length?"Fechar conta":"Liberar mesa"}</button>`}`;
 }
 function diaHTML(){
@@ -944,6 +945,18 @@ async function fecharConta(m){
     delete PAY[m];CMESA=null;if(ROLE==="atend")VIEW="mesas";toast("Mesa "+m+" fechada · "+brl(T.tot));
   }catch(e){writeErr(e)}
   CLOSING=false;render();
+}
+/* editar o pedido da mesa antes de fechar: tirar itens e, no garçom e caixa, voltar ao cardápio para pôr mais */
+function openEditar(m){
+  const c=CONTAS[m];if(!c){closeSheet();return}
+  const p=pay(m);p.confirm=false;
+  const its=agg(c.itens||[]);
+  sheet(`<button class="x" type="button" data-close aria-label="Fechar">×</button><h3>Editar pedido · Mesa ${m}</h3>
+  <p class="note" style="margin:0 0 8px">Toque em − para tirar um item da conta.${ROLE==="atend"?" Para pôr mais itens, toque em Adicionar itens.":""}</p>
+  <div class="lines">${its.length?its.map(i=>`<div class="ln"><span class="q">${i.q}×</span><span>${esc(i.n)}${i.extra?`<small>${esc(i.extra)}</small>`:""}<small>${brl(i.p)} cada</small></span><span class="v">${brl(i.p*i.q)}</span><button class="qb" type="button" data-edrm="${esc(i.k)}" data-m="${m}" aria-label="Tirar um ${esc(i.n)}">−</button></div>`).join(""):'<p class="note">Sem itens nesta conta.</p>'}</div>
+  <div class="sum"><div class="r"><span>Total da conta</span><b>${brl(sumItens(c.itens||[]))}</b></div></div>
+  ${ROLE==="atend"?`<button class="btn pri wide" type="button" data-edadd="${m}" style="margin-top:14px;min-height:52px">+ Adicionar itens</button>`:""}
+  <button class="btn ghost wide" type="button" data-close style="margin-top:8px">Pronto</button>`);
 }
 async function tirarItem(m,k){
   const c=CONTAS[m];if(!c||!c.itens)return;let old=null;
@@ -1003,6 +1016,9 @@ document.addEventListener("click",async e=>{
   if(d.atab){ATAB=d.atab;VIEW="mesas";CMESA=null;DRAFT=[];render();scrollTo(0,0);return}
   if(d.conta!==undefined){CMESA=d.conta===""?null:+d.conta;render();scrollTo(0,0);return}
   if(d.rm){await tirarItem(CMESA,d.rm);return}
+  if(d.editped){render();openEditar(+d.editped);return}
+  if(d.edrm){const m=+d.m;t.disabled=true;await tirarItem(m,d.edrm);if(CONTAS[m])openEditar(m);else closeSheet();render();return}
+  if(d.edadd){const m=+d.edadd;closeSheet();CMESA=null;VIEW=m;ATAB="mesas";render();scrollTo(0,0);toast("Escolha os itens e toque em Revisar e enviar");return}
   if(d.serv!==undefined){const p=pay(CMESA);p.servico=!p.servico;p.confirm=false;render();return}
   if(d.pes){const p=pay(CMESA);p.pessoas=Math.max(1,Math.min(30,p.pessoas+ +d.pes));render();return}
   if(d.forma){const p=pay(CMESA);p.forma=d.forma;p.confirm=false;render();return}
